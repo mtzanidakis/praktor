@@ -373,6 +373,36 @@ export function parseNames(output: string): string[] {
   return names;
 }
 
+/**
+ * Names of the active marketplaces in `claude plugin marketplace list` output.
+ *
+ * Claude Code always lists its built-in Anthropic Directory, even after
+ * `claude plugin marketplace remove` has switched it off, as
+ * `Source: Built in (Anthropic Directory) — off`. A switched-off entry is not
+ * an active marketplace: counting it made every agent start "remove" the
+ * directory again.
+ */
+export function parseActiveMarketplaces(output: string): string[] {
+  const names: string[] = [];
+  let current: string | null = null;
+  let off = false;
+  const flush = () => {
+    if (current && !off) names.push(current);
+  };
+  for (const line of output.split("\n")) {
+    const match = line.match(/❯\s+(\S+)/);
+    if (match) {
+      flush();
+      current = match[1];
+      off = false;
+    } else if (current && /^\s*Source:.*[—-]\s*off\s*$/.test(line)) {
+      off = true;
+    }
+  }
+  flush();
+  return names;
+}
+
 export interface InstalledPlugin {
   name: string;
   enabled: boolean;
@@ -413,7 +443,7 @@ function getInstalledMarketplaces(): string[] {
       timeout: 10000,
       stdio: "pipe",
     }).toString();
-    return parseNames(output);
+    return parseActiveMarketplaces(output);
   } catch {
     return [];
   }
