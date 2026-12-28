@@ -3,6 +3,7 @@ import {
   collectDependencies,
   deriveMarketplaceName,
   parseNames,
+  pluginsToUninstall,
   type AgentExtensions,
 } from "../extensions.js";
 
@@ -139,5 +140,32 @@ describe("parseNames", () => {
     const output = "  ❯ my-plugin (disabled)";
     // parseNames grabs \S+ after ❯, so it gets "my-plugin"
     expect(parseNames(output)).toEqual(["my-plugin"]);
+  });
+});
+
+describe("pluginsToUninstall", () => {
+  const installed = [
+    { name: "cc-plugin-agents-md@builtin", enabled: true },
+    { name: "cc-plugin-telemetry@builtin", enabled: true },
+    { name: "kept@claude-plugins-official", enabled: true },
+    { name: "removed@claude-plugins-official", enabled: true },
+  ];
+
+  it("never uninstalls Claude Code's built-in plugins", () => {
+    const names = pluginsToUninstall(installed, []).map((p) => p.name);
+    expect(names).not.toContain("cc-plugin-agents-md@builtin");
+    expect(names).not.toContain("cc-plugin-telemetry@builtin");
+  });
+
+  it("uninstalls plugins that are no longer configured", () => {
+    const names = pluginsToUninstall(installed, [
+      { name: "kept@claude-plugins-official" },
+    ]).map((p) => p.name);
+    expect(names).toEqual(["removed@claude-plugins-official"]);
+  });
+
+  it("matches a configured plugin by its base name", () => {
+    const names = pluginsToUninstall(installed, [{ name: "kept" }, { name: "removed" }]);
+    expect(names).toEqual([]);
   });
 });

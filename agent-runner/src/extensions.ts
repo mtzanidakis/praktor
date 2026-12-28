@@ -262,33 +262,48 @@ function applyMarketplaces(
   }
 }
 
-function applyPlugins(plugins: PluginConfig[], errors: string[]): void {
-  const installed = getInstalledPlugins();
-  const installedNames = new Set(installed.map((p) => p.name));
+// Claude Code lists the plugins it ships with as `<name>@builtin`. They are
+// part of the CLI, not something an extension installed, and
+// `claude plugin uninstall` refuses them ("not found in installed plugins").
+const BUILTIN_PLUGIN_SUFFIX = "@builtin";
 
-  // Build set of desired plugin names (base name for matching)
+/**
+ * Installed plugins that are not in the agent's config and should be
+ * uninstalled. Built-in plugins are never included: they can't be uninstalled.
+ */
+export function pluginsToUninstall(
+  installed: InstalledPlugin[],
+  plugins: PluginConfig[],
+): InstalledPlugin[] {
+  // Desired plugin names, also by base name (without @marketplace)
   const desiredNames = new Set<string>();
   for (const p of plugins) {
     desiredNames.add(p.name);
     desiredNames.add(p.name.split("@")[0]);
   }
+  return installed.filter((ip) => {
+    if (ip.name.endsWith(BUILTIN_PLUGIN_SUFFIX)) return false;
+    const baseName = ip.name.split("@")[0];
+    return !desiredNames.has(ip.name) && !desiredNames.has(baseName);
+  });
+}
+
+function applyPlugins(plugins: PluginConfig[], errors: string[]): void {
+  const installed = getInstalledPlugins();
 
   // Uninstall plugins that are installed but not in config
-  for (const ip of installed) {
-    const baseName = ip.name.split("@")[0];
-    if (!desiredNames.has(ip.name) && !desiredNames.has(baseName)) {
-      try {
-        console.log(`[extensions] uninstalling plugin: ${ip.name}`);
-        execFileSync("claude", ["plugin", "uninstall", ip.name], {
-          timeout: 30000,
-          stdio: "pipe",
-        });
-        console.log(`[extensions] uninstalled plugin: ${ip.name}`);
-      } catch (err) {
-        const msg = `failed to uninstall plugin ${ip.name}: ${err}`;
-        console.error(`[extensions] ${msg}`);
-        errors.push(msg);
-      }
+  for (const ip of pluginsToUninstall(installed, plugins)) {
+    try {
+      console.log(`[extensions] uninstalling plugin: ${ip.name}`);
+      execFileSync("claude", ["plugin", "uninstall", ip.name], {
+        timeout: 30000,
+        stdio: "pipe",
+      });
+      console.log(`[extensions] uninstalled plugin: ${ip.name}`);
+    } catch (err) {
+      const msg = `failed to uninstall plugin ${ip.name}: ${err}`;
+      console.error(`[extensions] ${msg}`);
+      errors.push(msg);
     }
   }
 
@@ -358,7 +373,7 @@ export function parseNames(output: string): string[] {
   return names;
 }
 
-interface InstalledPlugin {
+export interface InstalledPlugin {
   name: string;
   enabled: boolean;
 }
