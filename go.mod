@@ -1,9 +1,9 @@
 module github.com/mtzanidakis/praktor
 
-go 1.27.4
+go 1.27.5
 
 require (
-	github.com/adhocore/gronx v1.20.10
+	github.com/adhocore/gronx v1.20.18
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/klauspost/compress v1.21.0
@@ -13,9 +13,9 @@ require (
 	github.com/mymmrac/telego v1.14.0
 	github.com/nats-io/nats-server/v2 v2.15.4
 	github.com/nats-io/nats.go v1.56.0
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	gopkg.in/yaml.v3 v3.0.1
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (

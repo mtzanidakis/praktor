@@ -71,7 +71,7 @@ COPY --from=go-build /getcc /usr/local/bin/getcc
 # fetches is gone from GitHub and returns 404).
 RUN NPM_GLOBAL=$(npm root -g) && \
     ONNXRUNTIME_NODE_INSTALL_CUDA=skip \
-    npm install --loglevel=error -g agentmail-cli@1.10.2 @huggingface/transformers@3 && \
+    npm install --loglevel=error -g agentmail-cli@1.10.5 @huggingface/transformers@3 && \
     rm -rf -- /root/.npm /tmp/node-compile-cache && \
     cd "$NPM_GLOBAL/@huggingface/transformers/node_modules" && \
     rm -rf onnxruntime-node && mkdir -p onnxruntime-node && \
@@ -86,14 +86,14 @@ RUN NPM_GLOBAL=$(npm root -g) && \
       > onnxruntime-node/index.js
 
 # Install agent-browser binary from GitHub release
-ARG AGENT_BROWSER_VERSION=v0.45.0
+ARG AGENT_BROWSER_VERSION=v0.45.1
 RUN ARCH=$(dpkg --print-architecture) && \
     if [ "$ARCH" = "amd64" ]; then \
       AB_ARCH="linux-x64"; \
-      AB_SHA256="5eff2baaabb337ec728e4571ccfb228ad1fb6babce529fcaf7a6062fcdec6087"; \
+      AB_SHA256="02a8212b11c45807eea77cee4dd3cd394f5b7574106d3b7f9d289fc23b934603"; \
     elif [ "$ARCH" = "arm64" ]; then \
       AB_ARCH="linux-arm64"; \
-      AB_SHA256="dcdab91ae7ce8ee3bd6a189e3e5ce41b8f713e4b07c25cb18506b984960cd224"; \
+      AB_SHA256="dfb777dc8730ed24ddbb9f832265307d3027c302660a04bd6c83f60fc7dc78c3"; \
     else \
       echo "Unsupported architecture: $ARCH" && exit 1; \
     fi && \
