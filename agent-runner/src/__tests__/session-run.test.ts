@@ -193,6 +193,7 @@ describe("SessionRun", () => {
   });
 
   it("keeps stdin open while a pushed turn is pending even if the job ends", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { run, fake } = setup();
     run.push({ text: "start", msgId: "m1" });
     const done = run.run();
@@ -205,6 +206,10 @@ describe("SessionRun", () => {
     await tick();
     expect(fake().inputEnded).toBe(false);
     fake().emit(result("ok", [uuidOf(fake().received[1])]));
+    await tick();
+    // The job's follow-up turn may still come: stdin closes after the grace.
+    expect(fake().inputEnded).toBe(false);
+    vi.advanceTimersByTime(FOLLOW_UP_GRACE_MS);
     await tick();
     expect(fake().inputEnded).toBe(true);
     fake().end();
@@ -264,6 +269,110 @@ describe("SessionRun", () => {
     await tick();
     expect(fake().inputEnded).toBe(false);
     vi.advanceTimersByTime(1);
+    await tick();
+    expect(fake().inputEnded).toBe(true);
+    fake().end();
+    await done;
+  });
+
+  it("keeps stdin open for the follow-up when the job ends during a user turn", async () => {
+    const { run, turns, fake } = setup();
+    run.push({ text: "start a job", msgId: "m1" });
+    const done = run.run();
+    await tick();
+    fake().emit(bgChanged([{ task_id: "b1" }]));
+    fake().emit(result("STARTED", [uuidOf(fake().received[0])]));
+    await tick();
+
+    // b1 ends while m2 is being answered.
+    expect(run.push({ text: "status?", msgId: "m2" })).toBe(true);
+    await tick();
+    fake().emit({ type: "system", subtype: "init" });
+    fake().emit(assistantText("checking"));
+    fake().emit(bgChanged([]));
+    fake().emit(result("STILL RUNNING", [uuidOf(fake().received[1])]));
+    await tick();
+    expect(run.acceptsInput).toBe(true);
+
+    // b1's follow-up turn starts b2.
+    fake().emit({ type: "system", subtype: "init" });
+    fake().emit(bgChanged([{ task_id: "b2" }]));
+    fake().emit(result("B1 DONE, B2 STARTED", []));
+    await tick();
+    expect(turns[2]).toMatchObject({ msgId: "m2", followUp: true, background: true });
+    expect(run.acceptsInput).toBe(true);
+
+    fake().emit(bgChanged([]));
+    fake().emit({ type: "system", subtype: "init" });
+    fake().emit(result("B2 DONE", []));
+    await tick();
+    expect(fake().inputEnded).toBe(true);
+    fake().end();
+    await done;
+  });
+
+  it("keeps stdin open when a message is answered before the pending follow-up", async () => {
+    const { run, fake } = setup();
+    run.push({ text: "start a job", msgId: "m1" });
+    const done = run.run();
+    await tick();
+    fake().emit(bgChanged([{ task_id: "b1" }]));
+    fake().emit(result("STARTED", [uuidOf(fake().received[0])]));
+    fake().emit(bgChanged([]));
+    await tick();
+
+    // m2 arrives within the grace period and its turn runs first.
+    expect(run.push({ text: "ping", msgId: "m2" })).toBe(true);
+    await tick();
+    fake().emit({ type: "system", subtype: "init" });
+    fake().emit(result("PONG", [uuidOf(fake().received[1])]));
+    await tick();
+    expect(run.acceptsInput).toBe(true);
+
+    fake().emit({ type: "system", subtype: "init" });
+    fake().emit(result("B1 DONE", []));
+    await tick();
+    expect(fake().inputEnded).toBe(true);
+    fake().end();
+    await done;
+  });
+
+  it("keeps stdin open when a job starts and ends within a follow-up turn", async () => {
+    const { run, fake } = setup();
+    run.push({ text: "start a job", msgId: "m1" });
+    const done = run.run();
+    await tick();
+    fake().emit(bgChanged([{ task_id: "b1" }]));
+    fake().emit(result("STARTED", [uuidOf(fake().received[0])]));
+    fake().emit(bgChanged([]));
+    fake().emit({ type: "system", subtype: "init" });
+    fake().emit(bgChanged([{ task_id: "b2" }]));
+    fake().emit(bgChanged([]));
+    fake().emit(result("B1 DONE", []));
+    await tick();
+    expect(run.acceptsInput).toBe(true);
+
+    fake().emit({ type: "system", subtype: "init" });
+    fake().emit(result("B2 DONE", []));
+    await tick();
+    expect(fake().inputEnded).toBe(true);
+    fake().end();
+    await done;
+  });
+
+  it("closes stdin after the grace period when the completion was folded into the turn", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { run, fake } = setup();
+    run.push({ text: "start and wait", msgId: "m1" });
+    const done = run.run();
+    await tick();
+    fake().emit({ type: "system", subtype: "init" });
+    fake().emit(bgChanged([{ task_id: "b1" }]));
+    fake().emit(bgChanged([]));
+    fake().emit(result("DONE", [uuidOf(fake().received[0])]));
+    await tick();
+    expect(fake().inputEnded).toBe(false);
+    vi.advanceTimersByTime(FOLLOW_UP_GRACE_MS);
     await tick();
     expect(fake().inputEnded).toBe(true);
     fake().end();
